@@ -20,6 +20,7 @@ from app.schemas import (
     KeyKnowledge,
     StructuredAnalysis,
 )
+from app.services.llm.retrieval import DEFAULT_MAX_CONTEXT_CHARS, select_qa_context
 
 
 TEMPLATE_GUIDANCE: Dict[str, str] = {
@@ -63,16 +64,34 @@ def build_analysis_prompt(
     duration_seconds: int,
     duration_formatted: str,
     word_count: int,
+    from_partials: bool = False,
 ) -> str:
+    """
+    Prompt de análise completa. O texto NÃO é truncado aqui: cabe ao provedor garantir que ele
+    caiba na janela de contexto (via Map-Reduce em `BaseLLMProvider.analyze_transcript`).
+    Com `from_partials=True`, a fonte são extrações parciais (JSON) de blocos consecutivos.
+    """
     guidance = TEMPLATE_GUIDANCE.get(template, TEMPLATE_GUIDANCE["Reunião Corporativa"])
     cats_str = ", ".join(categories)
     glossary_str = ", ".join(glossary[:80]) if glossary else "N/A"
-    # Limite seguro de caracteres para suportar vídeos longos sem estourar janelas menores
-    max_chars = 180_000
-    clipped_text = transcript_text[:max_chars]
+
+    if from_partials:
+        source_intro = (
+            "A gravação é longa e foi processada em blocos consecutivos. Abaixo estão as EXTRAÇÕES PARCIAIS "
+            "de cada bloco, em ordem cronológica. Consolide-as em uma única análise da gravação INTEIRA:\n"
+            "- Blocos vizinhos se sobrepõem levemente: remova duplicatas e unifique itens equivalentes.\n"
+            "- Preserve TODAS as decisões, pendências e action items distintos de todos os blocos (do início ao fim).\n"
+            "- Se um bloco posterior resolve ou altera algo de um bloco anterior, prevaleça a versão mais recente.\n"
+            "- O resumo executivo e a ata devem cobrir a gravação completa, não apenas o primeiro bloco."
+        )
+        source_label = "EXTRAÇÕES PARCIAIS POR BLOCO (JSON)"
+    else:
+        source_intro = "Analise a transcrição abaixo."
+        source_label = "TRANSCRIÇÃO"
 
     return f"""Você é um especialista sênior em Engenharia de Dados, Gestão de Projetos e Síntese Executiva.
-Analise a transcrição abaixo usando o perfil/template: "{template}".
+{source_intro}
+Perfil/template: "{template}".
 Diretriz do perfil: {guidance}
 
 Contexto conhecido:
@@ -138,8 +157,86 @@ Regras:
 - Nunca invente informações ausentes da transcrição; se uma lista não tiver ocorrências reais, retorne [].
 - Retorne SOMENTE o JSON válido, sem texto fora do JSON.
 
-TRANSCRIÇÃO:
-{clipped_text}
+{source_label}:
+{transcript_text}
+"""
+
+
+PARTIAL_SCHEMA_HINT = """{
+  "resumo_bloco": "Resumo objetivo deste trecho (2 a 4 frases)",
+  "topicos": ["Tópico"],
+  "decisoes": [{"decisao": "...", "contexto": "...", "impacto": "...", "participantes_envolvidos": []}],
+  "pendencias": [{"descricao": "...", "responsavel_ou_area": "A definir", "impacto": "Médio", "status": "Pendente"}],
+  "action_items": [{"tarefa": "...", "responsavel": "A definir", "prazo": "A definir", "prioridade": "Média", "status": "Pendente"}],
+  "insights": [],
+  "aprendizados_tecnicos": [],
+  "metricas_citadas": [],
+  "riscos": [],
+  "ferramentas_tecnologias": []
+}"""
+
+
+def split_text_chunks(text: str, max_chars: int = 16_000, overlap: int = 600) -> List[str]:
+    """Divide transcrições longas (>1h/2h) em blocos alinhados por quebra de linha/frase."""
+    clean = (text or "").strip()
+    if len(clean) <= max_chars:
+        return [clean] if clean else []
+
+    chunks: List[str] = []
+    start = 0
+    n = len(clean)
+    while start < n:
+        end = min(n, start + max_chars)
+        if end < n:
+            split_pos = clean.rfind("\n", start + max_chars // 2, end)
+            if split_pos == -1:
+                split_pos = clean.rfind(". ", start + max_chars // 2, end)
+            if split_pos != -1 and split_pos > start:
+                end = split_pos + 1
+        part = clean[start:end].strip()
+        if part:
+            chunks.append(part)
+        if end >= n:
+            break
+        start = max(end - overlap, start + 1)
+    return chunks
+
+
+def build_chunk_prompt(
+    *,
+    chunk: str,
+    index: int,
+    total: int,
+    title: str,
+    template: str,
+    glossary: List[str],
+) -> str:
+    guidance = TEMPLATE_GUIDANCE.get(template, TEMPLATE_GUIDANCE["Reunião Corporativa"])
+    glossary_str = ", ".join(glossary[:80]) if glossary else "N/A"
+    return f"""Analise o BLOCO {index} de {total} da transcrição "{title}" (template: {template}).
+Diretriz do perfil: {guidance}
+Glossário técnico de referência: [{glossary_str}]
+
+Extraia APENAS o que aparece neste bloco. Nunca invente; listas sem ocorrências reais devem ser [].
+Responda em Português do Brasil e retorne SOMENTE um JSON válido no formato:
+{PARTIAL_SCHEMA_HINT}
+
+BLOCO {index}/{total}:
+{chunk}
+"""
+
+
+def build_merge_partials_prompt(*, partials: List[Dict[str, Any]], title: str) -> str:
+    return f"""Abaixo estão extrações parciais (JSON) de blocos CONSECUTIVOS da gravação "{title}", em ordem cronológica.
+Funda-as em UMA única extração no mesmo formato, cobrindo todos os blocos:
+- Remova duplicatas (blocos vizinhos se sobrepõem levemente) e unifique itens equivalentes.
+- Preserve todas as decisões, pendências, action items, métricas e riscos distintos.
+- "resumo_bloco" deve resumir o conjunto inteiro (3 a 6 frases).
+Retorne SOMENTE um JSON válido no formato:
+{PARTIAL_SCHEMA_HINT}
+
+EXTRAÇÕES PARCIAIS:
+{json.dumps(partials, ensure_ascii=False)}
 """
 
 
@@ -148,22 +245,24 @@ def build_qa_prompt(
     question: str,
     segments: List[Dict[str, Any]],
     summary_short: str,
+    max_context_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
 ) -> str:
-    lines: List[str] = []
-    for seg in segments[:450]:
-        ts = seg.get("inicio", "00:00:00,000").split(",")[0]
-        speaker = seg.get("speaker")
-        txt = seg.get("texto", "").strip()
-        if not txt:
-            continue
-        prefix = f"[{ts}] {speaker}: " if speaker else f"[{ts}] "
-        lines.append(f"{prefix}{txt}")
+    context = select_qa_context(question, segments, max_chars=max_context_chars)
+    transcript_with_ts = context.text
 
-    transcript_with_ts = "\n".join(lines)[:120_000]
+    partial_note = ""
+    if context.is_partial:
+        partial_note = (
+            f"\nATENÇÃO: a transcrição é longa ({context.total_segments} segmentos). Abaixo estão "
+            f"{context.selected_segments} segmentos selecionados por relevância para a pergunta e por cobertura "
+            "de toda a duração, em ordem cronológica; '[...]' indica trechos omitidos. Se a resposta não estiver "
+            "nos trechos fornecidos, diga que não a encontrou nos trechos analisados (em vez de afirmar que não foi mencionada).\n"
+        )
+
     return f"""Você é um assistente de Q&A especializado em analisar transcrições de reuniões e vídeos técnicos.
 Responda à pergunta do usuário baseando-se EXCLUSIVAMENTE na transcrição com timestamps fornecida.
 Sempre cite os trechos e timestamps [HH:MM:SS] que fundamentam sua resposta. Se a informação não estiver na transcrição, diga claramente que não foi mencionada.
-
+{partial_note}
 Resumo do conteúdo: {summary_short}
 
 Retorne EXCLUSIVAMENTE um JSON válido no formato:
@@ -321,7 +420,18 @@ def validate_and_normalize_analysis(
 class BaseLLMProvider(ABC):
     provider_name: str = "base"
 
-    @abstractmethod
+    # Orçamentos de caracteres por provedor (sobrescritos nas subclasses conforme a janela de contexto).
+    # Transcrições até `single_pass_max_chars` vão inteiras em uma chamada; acima disso, Map-Reduce.
+    single_pass_max_chars: int = 180_000
+    map_chunk_chars: int = 90_000
+    map_chunk_overlap: int = 1_500
+    # Limite máximo de rodadas de fusão intermediária (proteção contra loops)
+    max_merge_rounds: int = 4
+
+    def _complete_json(self, prompt: str) -> str:
+        """Executa o prompt no modelo e retorna o texto bruto (esperado JSON)."""
+        raise NotImplementedError
+
     def analyze_transcript(
         self,
         *,
@@ -336,7 +446,102 @@ class BaseLLMProvider(ABC):
         word_count: int,
         default_media_type: str,
     ) -> StructuredAnalysis:
-        raise NotImplementedError
+        common = dict(
+            title=title,
+            template=template,
+            categories=categories,
+            glossary=glossary,
+            language=language,
+            duration_seconds=duration_seconds,
+            duration_formatted=duration_formatted,
+            word_count=word_count,
+        )
+
+        if len(transcript_text) <= self.single_pass_max_chars:
+            prompt = build_analysis_prompt(transcript_text=transcript_text, **common)
+        else:
+            partials = self._map_chunks(transcript_text, title=title, template=template, glossary=glossary)
+            partials = self._reduce_partials(partials, title=title)
+            consolidated = (
+                f"CONSOLIDAÇÃO DE {len(partials)} EXTRAÇÃO(ÕES) DE UMA GRAVAÇÃO LONGA ({duration_formatted}):\n"
+                + json.dumps(partials, ensure_ascii=False, indent=1)
+            )
+            prompt = build_analysis_prompt(transcript_text=consolidated, from_partials=True, **common)
+
+        raw_text = self._complete_json(prompt)
+        parsed = extract_json_object(raw_text)
+        return validate_and_normalize_analysis(
+            parsed,
+            title=title,
+            language=language,
+            duration_seconds=duration_seconds,
+            duration_formatted=duration_formatted,
+            word_count=word_count,
+            default_media_type=default_media_type,
+        )
+
+    def _map_chunks(
+        self, transcript_text: str, *, title: str, template: str, glossary: List[str]
+    ) -> List[Dict[str, Any]]:
+        """Map: extração estruturada de cada bloco da transcrição (do início ao fim)."""
+        chunks = split_text_chunks(
+            transcript_text, max_chars=self.map_chunk_chars, overlap=self.map_chunk_overlap
+        )
+        partials: List[Dict[str, Any]] = []
+        for idx, chunk in enumerate(chunks, start=1):
+            prompt = build_chunk_prompt(
+                chunk=chunk, index=idx, total=len(chunks), title=title, template=template, glossary=glossary
+            )
+            raw_part = self._complete_json(prompt)
+            try:
+                part = extract_json_object(raw_part)
+            except Exception:
+                part = {"resumo_bloco": raw_part[:1500]}
+            part["bloco"] = f"{idx}/{len(chunks)}"
+            partials.append(part)
+        return partials
+
+    def _reduce_partials(self, partials: List[Dict[str, Any]], *, title: str) -> List[Dict[str, Any]]:
+        """
+        Fusão hierárquica: se o JSON das extrações parciais não couber em uma chamada,
+        funde grupos consecutivos até caber (necessário em gravações muito longas / janelas pequenas).
+        """
+        budget = int(self.single_pass_max_chars * 0.8)
+        rounds = 0
+        while len(partials) > 1 and len(json.dumps(partials, ensure_ascii=False)) > budget:
+            if rounds >= self.max_merge_rounds:
+                break
+            rounds += 1
+            groups: List[List[Dict[str, Any]]] = []
+            current: List[Dict[str, Any]] = []
+            current_len = 0
+            for part in partials:
+                size = len(json.dumps(part, ensure_ascii=False))
+                if current and (current_len + size > budget or len(current) >= 8):
+                    groups.append(current)
+                    current, current_len = [], 0
+                current.append(part)
+                current_len += size
+            if current:
+                groups.append(current)
+            if len(groups) == len(partials):
+                # Cada extração sozinha já ocupa o orçamento: agrupa em pares para garantir progresso
+                groups = [partials[i : i + 2] for i in range(0, len(partials), 2)]
+
+            merged: List[Dict[str, Any]] = []
+            for group in groups:
+                if len(group) == 1:
+                    merged.append(group[0])
+                    continue
+                raw = self._complete_json(build_merge_partials_prompt(partials=group, title=title))
+                try:
+                    obj = extract_json_object(raw)
+                except Exception:
+                    obj = {"resumo_bloco": " ".join(str(g.get("resumo_bloco", "")) for g in group)[:3000]}
+                obj["bloco"] = f"{group[0].get('bloco', '?')} a {group[-1].get('bloco', '?')}"
+                merged.append(obj)
+            partials = merged
+        return partials
 
     @abstractmethod
     def answer_question(

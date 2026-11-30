@@ -10,18 +10,18 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List
 
-from app.schemas import ChatAnswerResponse, StructuredAnalysis
+from app.schemas import ChatAnswerResponse
 from app.services.llm.base import (
     BaseLLMProvider,
-    build_analysis_prompt,
     build_qa_prompt,
-    extract_json_object,
-    validate_and_normalize_analysis,
 )
 
 
 class DatabricksLLMProvider(BaseLLMProvider):
     provider_name = "databricks"
+    # Llama 3.3 70B (padrão) tem 128k tokens de contexto e max_tokens=8192 de saída
+    single_pass_max_chars = 250_000
+    map_chunk_chars = 100_000
 
     def __init__(self, host: str, token: str, endpoint_name: str) -> None:
         self.host = host.rstrip("/")
@@ -66,42 +66,8 @@ class DatabricksLLMProvider(BaseLLMProvider):
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             raise RuntimeError(f"Erro HTTP {exc.code} no Databricks Model Serving: {detail}") from exc
 
-    def analyze_transcript(
-        self,
-        *,
-        transcript_text: str,
-        title: str,
-        template: str,
-        categories: List[str],
-        glossary: List[str],
-        language: str,
-        duration_seconds: int,
-        duration_formatted: str,
-        word_count: int,
-        default_media_type: str,
-    ) -> StructuredAnalysis:
-        prompt = build_analysis_prompt(
-            transcript_text=transcript_text,
-            title=title,
-            template=template,
-            categories=categories,
-            glossary=glossary,
-            language=language,
-            duration_seconds=duration_seconds,
-            duration_formatted=duration_formatted,
-            word_count=word_count,
-        )
-        raw_text = self._call_serving(prompt)
-        parsed = extract_json_object(raw_text)
-        return validate_and_normalize_analysis(
-            parsed,
-            title=title,
-            language=language,
-            duration_seconds=duration_seconds,
-            duration_formatted=duration_formatted,
-            word_count=word_count,
-            default_media_type=default_media_type,
-        )
+    def _complete_json(self, prompt: str) -> str:
+        return self._call_serving(prompt)
 
     def answer_question(
         self,
