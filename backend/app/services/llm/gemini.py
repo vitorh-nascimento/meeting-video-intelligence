@@ -7,18 +7,19 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List
 
-from app.schemas import ChatAnswerResponse, StructuredAnalysis
+from app.schemas import ChatAnswerResponse
 from app.services.llm.base import (
     BaseLLMProvider,
-    build_analysis_prompt,
     build_qa_prompt,
-    extract_json_object,
-    validate_and_normalize_analysis,
 )
 
 
 class GeminiLLMProvider(BaseLLMProvider):
     provider_name = "gemini"
+    # Gemini 2.5 tem janela de ~1M tokens; o limite aqui é guiado pela qualidade da extração
+    # e pelo teto de saída (maxOutputTokens), não pela entrada.
+    single_pass_max_chars = 400_000
+    map_chunk_chars = 150_000
 
     def __init__(self, api_key: str, model: str = "gemini-2.5-flash") -> None:
         self.api_key = api_key
@@ -56,42 +57,8 @@ class GeminiLLMProvider(BaseLLMProvider):
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             raise RuntimeError(f"Erro HTTP {exc.code} na Gemini API: {detail}") from exc
 
-    def analyze_transcript(
-        self,
-        *,
-        transcript_text: str,
-        title: str,
-        template: str,
-        categories: List[str],
-        glossary: List[str],
-        language: str,
-        duration_seconds: int,
-        duration_formatted: str,
-        word_count: int,
-        default_media_type: str,
-    ) -> StructuredAnalysis:
-        prompt = build_analysis_prompt(
-            transcript_text=transcript_text,
-            title=title,
-            template=template,
-            categories=categories,
-            glossary=glossary,
-            language=language,
-            duration_seconds=duration_seconds,
-            duration_formatted=duration_formatted,
-            word_count=word_count,
-        )
-        raw_text = self._generate_json(prompt)
-        parsed = extract_json_object(raw_text)
-        return validate_and_normalize_analysis(
-            parsed,
-            title=title,
-            language=language,
-            duration_seconds=duration_seconds,
-            duration_formatted=duration_formatted,
-            word_count=word_count,
-            default_media_type=default_media_type,
-        )
+    def _complete_json(self, prompt: str) -> str:
+        return self._generate_json(prompt)
 
     def answer_question(
         self,
