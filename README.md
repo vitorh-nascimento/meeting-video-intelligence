@@ -231,3 +231,9 @@ A suíte cobre:
 - Chave do Gemini somente no cabeçalho, com a API simulada (`tests/test_gemini_auth.py`);
 - Limites de tamanho e tipo, destino das URLs e origem das requisições, sem rede (`tests/test_ingest_limits.py`);
 - Ciclo completo da API REST de ingestão, biblioteca, checklist, chat e exportações (`tests/test_api.py`).
+
+Para testar o Gemini com uma chave real, use o comando abaixo. Ele cria um áudio fictício com a voz do Windows, testa a transcrição, um arquivo acima de 15 MB e a extração, e diz se passou. A chave vem de `GEMINI_API_KEY` ou é digitada sem aparecer na tela. As chamadas podem ter custo.
+
+```powershell
+.venv\Scripts\python.exe scripts\testar_gemini.py
+```

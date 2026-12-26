@@ -78,13 +78,13 @@ export function FilesPage() {
         const response = await fetch(url, { signal });
 
         if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
+          const data = (await response.json().catch(() => ({}))) as { error?: string };
           throw new Error(
             data.error ?? `HTTP ${response.status}: ${response.statusText}`,
           );
         }
 
-        const data: DirectoryEntry[] = await response.json();
+        const data = (await response.json()) as DirectoryEntry[];
         data.sort((a, b) => {
           if (a.is_directory && !b.is_directory) return -1;
           if (!a.is_directory && b.is_directory) return 1;
@@ -115,11 +115,11 @@ export function FilesPage() {
         });
 
         if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
+          const data = (await response.json().catch(() => ({}))) as { error?: string };
           throw new Error(data.error ?? `HTTP ${response.status}`);
         }
 
-        const data = await response.json();
+        const data = (await response.json()) as FilePreview;
         setPreview(data);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -150,7 +150,7 @@ export function FilesPage() {
 
   useEffect(() => {
     if (volumeKey) {
-      loadDirectory();
+      void loadDirectory();
     }
   }, [volumeKey, loadDirectory]);
 
@@ -162,10 +162,10 @@ export function FilesPage() {
   const handleEntryClick = (entry: DirectoryEntry) => {
     const entryPath = resolveEntryPath(entry);
     if (entry.is_directory) {
-      loadDirectory(entryPath);
+      void loadDirectory(entryPath);
     } else {
       setSelectedFile(entryPath);
-      loadPreview(entryPath);
+      void loadPreview(entryPath);
     }
   };
 
@@ -174,7 +174,7 @@ export function FilesPage() {
     const segments = currentPath.split('/').filter(Boolean);
     segments.pop();
     const parentPath = segments.join('/');
-    loadDirectory(parentPath || undefined);
+    void loadDirectory(parentPath || undefined);
   };
 
   const allSegments = normalize(currentPath).split('/').filter(Boolean);
@@ -182,7 +182,7 @@ export function FilesPage() {
   const navigateToBreadcrumb = (index: number) => {
     const targetSegments = allSegments.slice(0, index + 1);
     const targetPath = targetSegments.join('/');
-    loadDirectory(targetPath);
+    void loadDirectory(targetPath);
   };
 
   const MAX_UPLOAD_SIZE = 50 * 1024 * 1024; // 50 MB para transcrições
@@ -210,7 +210,7 @@ export function FilesPage() {
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(data.error ?? `Falha no upload (${response.status})`);
       }
 
@@ -239,7 +239,7 @@ export function FilesPage() {
       );
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(data.error ?? `Falha ao excluir (${response.status})`);
       }
 
@@ -267,7 +267,7 @@ export function FilesPage() {
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(
           data.error ?? `Falha ao criar pasta (${response.status})`,
         );

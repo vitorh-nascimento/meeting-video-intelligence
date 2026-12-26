@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/coverage/**',
       'client/dist/**',
       '**.databricks/**',
+      'shared/appkit-types/**', // gerado pelo AppKit
     ],
   },
 
@@ -53,6 +54,8 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       'react/prop-types': 'off', // Using TypeScript for prop validation
       'react/no-array-index-key': 'warn',
+      // Funções assíncronas em onClick e afins são comuns no React
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
     },
   },
 
@@ -61,6 +64,13 @@ export default tseslint.config(
     files: ['server/**/*.ts', '*.config.{js,ts}'],
     rules: {
       '@typescript-eslint/no-var-requires': 'off',
+    },
+  },
+
+  {
+    files: ['**/*.test.ts'],
+    rules: {
+      '@typescript-eslint/require-await': 'off',
     },
   },
 
