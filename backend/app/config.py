@@ -110,6 +110,7 @@ def get_exports_dir() -> Path:
 
 DEFAULT_APP_HOST = "127.0.0.1"
 DEFAULT_APP_PORT = 8185
+DEFAULT_MAX_UPLOAD_MB = 2048
 
 
 def get_app_host() -> str:
@@ -131,6 +132,15 @@ def get_cors_origins() -> List[str]:
         "http://mvi.localhost:8185,http://localhost:8185,http://127.0.0.1:8185",
     )
     return [o.strip() for o in raw.split(",") if o.strip()]
+
+
+def get_max_upload_bytes() -> int:
+    """Tamanho máximo de um arquivo enviado ou baixado de uma URL."""
+    try:
+        megabytes = int(os.environ.get("MAX_UPLOAD_MB", "").strip())
+    except ValueError:
+        megabytes = 0
+    return (megabytes if megabytes > 0 else DEFAULT_MAX_UPLOAD_MB) * 1024 * 1024
 
 
 def get_env_defaults() -> Dict[str, Any]:

@@ -27,9 +27,17 @@ if ($Dev) {
     Write-Host "  Frontend: http://mvi.localhost:$UiPort  (ou http://localhost:$UiPort)" -ForegroundColor Green
     Write-Host "  Backend:  http://mvi.localhost:$ApiPort (Swagger: http://mvi.localhost:$ApiPort/docs)" -ForegroundColor Green
 
+    $previousOrigins = $env:CORS_ORIGINS
+    if ($UiPort -ne 5185 -and -not $env:CORS_ORIGINS) {
+        # A API so aceita alteracoes vindas das origens em CORS_ORIGINS
+        $env:CORS_ORIGINS = "http://mvi.localhost:$UiPort,http://localhost:$UiPort,http://127.0.0.1:$UiPort"
+    }
+
     $backendJob = Start-Process -FilePath $Python `
         -ArgumentList "-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--reload", "--host", "127.0.0.1", "--port", "$ApiPort" `
         -WorkingDirectory $Root -PassThru -NoNewWindow
+    # O processo filho ja herdou o valor; restaura para nao afetar a sessao do PowerShell
+    $env:CORS_ORIGINS = $previousOrigins
 
     try {
         Push-Location (Join-Path $Root "frontend")

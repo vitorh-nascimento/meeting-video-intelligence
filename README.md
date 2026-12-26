@@ -42,6 +42,12 @@ flowchart LR
   - Aceita `.mp4`, `.mkv`, `.mov`, `.webm`, `.avi`, `.mp3`, `.wav`, `.m4a`, `.ogg`, `.aac`, `.opus`, `.flac` (ex.: gravações baixadas do SharePoint, Teams, Stream ou Google Drive).
   - Extrai/comprime automaticamente a faixa de áudio (`mono 16kHz 48kbps` via `ffmpeg`) e segmenta mídias longas (> 1h / > 2h) em blocos configuráveis (~20 min) com recomposição exata de timestamps `.srt`, evitando truncamento de saída.
 
+- **Limites da importação:**
+  - Arquivos de até `MAX_UPLOAD_MB` (padrão 2048 MB; vale também para o áudio baixado de URLs) e somente nas extensões acima.
+  - URLs apenas `http`/`https` com destino público. Endereços locais, privados e link-local são recusados, inclusive após redirecionamentos. Para mídia da rede interna, baixe o arquivo e envie por upload.
+  - Transmissões ao vivo e fluxos que exigem o `ffmpeg` para o download não são suportados.
+  - Requisições que alteram dados só são aceitas das origens em `CORS_ORIGINS`, do próprio endereço local ou de clientes sem navegador.
+
 ### 2. Motores Plugáveis (Provider Pattern)
 
 | Camada | Provedores Suportados | Caso de Uso Principal |
@@ -220,4 +226,6 @@ A suíte cobre:
 - Parsing e normalização de `.srt`, `.vtt` (Teams/Zoom), `.json` (Whisper) e merge de chunks com offset (`tests/test_parser.py`);
 - Detecção de URLs YouTube, fallback automático quando não há legendas e fluxo de vídeo local (`tests/test_ingestion_fallback.py`);
 - Extração resiliente de JSON e validação de schema Pydantic v2 / provedor heurístico (`tests/test_llm_schema.py`);
+- Chave do Gemini somente no cabeçalho, com a API simulada (`tests/test_gemini_auth.py`);
+- Limites de tamanho e tipo, destino das URLs e origem das requisições, sem rede (`tests/test_ingest_limits.py`);
 - Ciclo completo da API REST de ingestão, biblioteca, checklist, chat e exportações (`tests/test_api.py`).

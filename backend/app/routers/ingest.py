@@ -12,10 +12,13 @@ from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 
-from app.config import get_uploads_dir
+from app.config import get_max_upload_bytes, get_uploads_dir
 from app.db import db
+from app.request_guard import upload_too_large_message
 from app.schemas import IngestTextRequest, IngestUrlRequest, JobResponse
+from app.services.media import MEDIA_EXTENSIONS, TRANSCRIPT_EXTENSIONS, canonical_video_url
 from app.services.pipeline import pipeline
+from app.services.url_guard import UnsafeUrlError, ensure_public_url
 
 router = APIRouter(prefix="/api", tags=["Ingestão & Jobs"])
 
@@ -94,6 +97,12 @@ async def ingest_file(
 ) -> JobResponse:
     original_name = file.filename or "upload.txt"
     ext = Path(original_name).suffix.lower()
+    if ext not in TRANSCRIPT_EXTENSIONS | MEDIA_EXTENSIONS:
+        accepted = ", ".join(sorted(TRANSCRIPT_EXTENSIONS | MEDIA_EXTENSIONS))
+        raise HTTPException(status_code=415, detail=f"Tipo de arquivo não aceito. Use: {accepted}.")
+    if (file.size or 0) > get_max_upload_bytes():
+        raise HTTPException(status_code=413, detail=upload_too_large_message())
+
     job_id = str(uuid.uuid4())
     dest_path = get_uploads_dir() / f"{job_id}{ext}"
 
@@ -124,7 +133,13 @@ async def ingest_file(
 
 
 @router.post("/ingest/url", response_model=JobResponse)
-async def ingest_url(payload: IngestUrlRequest, background_tasks: BackgroundTasks) -> JobResponse:
+def ingest_url(payload: IngestUrlRequest, background_tasks: BackgroundTasks) -> JobResponse:
+    # Rota síncrona de propósito: a resolução de DNS bloqueia e roda no threadpool.
+    try:
+        ensure_public_url(canonical_video_url(payload.url))
+    except UnsafeUrlError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     job_id = str(uuid.uuid4())
     job = db.create_job(
         job_id=job_id,

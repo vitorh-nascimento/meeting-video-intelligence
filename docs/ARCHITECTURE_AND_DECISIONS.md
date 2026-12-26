@@ -174,6 +174,19 @@ flowchart TB
 
 ---
 
+### ADR-10: Limites e Validação da Importação
+- **Contexto:** a API local não tem login. Uma página aberta no navegador pode enviar formulários ao servidor local, e a importação por URL faz o backend abrir conexões em nome de quem pede.
+- **Decisão:**
+  - **Tamanho:** um middleware ASGI interrompe o corpo acima de `MAX_UPLOAD_MB`, porque o framework grava o multipart em arquivo temporário antes de chamar a rota. O mesmo limite vale para o áudio baixado de URLs.
+  - **Tipo:** extensões fora de `TRANSCRIPT_EXTENSIONS` e `MEDIA_EXTENSIONS` recebem 415 antes da criação do job.
+  - **Destino das URLs:** só `http`/`https` com IP público. A checagem ocorre na rota e em cada conexão do `yt-dlp` (`services/url_guard.py`), o que cobre redirecionamentos e mudanças de DNS.
+  - **Origem:** rotas que alteram dados recusam `Origin` desconhecido. Sem o cabeçalho (CLI, `curl`), a requisição segue.
+- **Consequências / Trade-offs:**
+  - **Prós:** a proteção fica no ponto de conexão, e não só no texto da URL.
+  - **Contras:** usa pontos internos do `yt-dlp`, cobertos por testes que falham se eles mudarem. Transmissões ao vivo e fluxos que dependem do `ffmpeg` para baixar deixam de funcionar. Com um proxy configurado no ambiente, o destino é checado pelo nome, e a conexão final é feita pelo proxy.
+
+---
+
 ## 3. Evoluções Futuras Recomendadas
 
 | Tema | Situação Atual | Próximo Passo Recomendado |
