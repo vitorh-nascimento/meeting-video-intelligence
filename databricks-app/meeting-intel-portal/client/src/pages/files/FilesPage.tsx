@@ -304,10 +304,12 @@ export function FilesPage() {
         <Info className="h-4 w-4" />
         <AlertTitle>Ingestão Incremental via Lakeflow SDP</AlertTitle>
         <AlertDescription>
-          Cada arquivo enviado aqui é capturado automaticamente na próxima execução da pipeline
-          Medalhão (Bronze <code>STREAM read_files</code> → Silver parsing de falantes → Gold{' '}
-          <code>ai_query</code> + <code>responseFormat</code>) sem reprocessar os arquivos
-          anteriores.
+          <p>
+            Cada arquivo enviado aqui é capturado automaticamente na próxima execução da pipeline
+            Medalhão (Bronze <code>STREAM read_files</code> → Silver parsing de falantes → Gold{' '}
+            <code>ai_query</code> + <code>responseFormat</code>) sem reprocessar os arquivos
+            anteriores.
+          </p>
         </AlertDescription>
       </Alert>
 
