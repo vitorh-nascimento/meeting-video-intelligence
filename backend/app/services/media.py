@@ -27,6 +27,8 @@ VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi"}
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".opus", ".flac"}
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
 
+DOWNLOAD_ATTEMPTS = 5
+
 
 @dataclass
 class AudioChunk:
@@ -298,7 +300,7 @@ def download_audio_from_url(url: str, output_dir: Path) -> Tuple[Path, Dict[str,
     Retorna `(caminho_do_audio, metadados_extraidos)`.
     """
     try:
-        import yt_dlp  # noqa: F401
+        from yt_dlp.utils import DownloadError
     except ImportError as exc:
         raise RuntimeError(
             "Pacote `yt-dlp` não instalado. Instale com `pip install yt-dlp` para baixar áudio de URLs."
@@ -321,20 +323,30 @@ def download_audio_from_url(url: str, output_dir: Path) -> Tuple[Path, Dict[str,
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
+        # Uma nova tentativa pode receber outro formato: não continua o arquivo parcial da anterior.
+        "continuedl": False,
         "progress_hooks": [abort_when_too_large],
     }
 
-    with guarded_youtube_dl(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        filename = ydl.prepare_filename(info)
-        audio_path = Path(filename)
-        metadata = {
-            "title": info.get("title") or f"Vídeo {video_id}",
-            "duration": info.get("duration") or 0,
-            "uploader": info.get("uploader") or "",
-            "webpage_url": info.get("webpage_url") or url,
-        }
-        return audio_path, metadata
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with guarded_youtube_dl(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                audio_path = Path(ydl.prepare_filename(info))
+            break
+        except DownloadError as exc:
+            # O YouTube às vezes entrega um link de mídia que responde 403. Consultar a página
+            # de novo gera outro link; repetir o mesmo não resolve.
+            if attempt == DOWNLOAD_ATTEMPTS or "unable to download video data: HTTP Error 403" not in str(exc):
+                raise
+
+    metadata = {
+        "title": info.get("title") or f"Vídeo {video_id}",
+        "duration": info.get("duration") or 0,
+        "uploader": info.get("uploader") or "",
+        "webpage_url": info.get("webpage_url") or url,
+    }
+    return audio_path, metadata
 
 
 def fetch_url_title(url: str) -> Optional[str]:

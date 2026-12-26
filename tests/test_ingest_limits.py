@@ -292,6 +292,32 @@ def test_download_stops_at_the_size_limit(
         download_audio_from_url("http://midia.exemplo/aula.mp3", tmp_path)
 
 
+@pytest.mark.parametrize("failures", [1, 4])
+def test_download_starts_over_when_the_media_link_is_refused(
+    network: FakeNetwork, tmp_path: Path, failures: int
+) -> None:
+    # O YouTube às vezes entrega um link de mídia que responde 403; uma nova consulta gera outro.
+    network.resolve("midia.exemplo", [PUBLIC_IP])
+    audio = http_response("200 OK", "Content-Type: audio/mpeg", body=b"ID3" + b"a" * 2000)
+    network.responses = [audio, http_response("403 Forbidden")] * failures + [audio] * 2
+
+    path, _ = download_audio_from_url("http://midia.exemplo/aula.mp3", tmp_path)
+
+    assert path.read_bytes().startswith(b"ID3")
+    assert network.responses == []
+
+
+def test_download_gives_up_after_repeated_refusals(network: FakeNetwork, tmp_path: Path) -> None:
+    network.resolve("midia.exemplo", [PUBLIC_IP])
+    audio = http_response("200 OK", "Content-Type: audio/mpeg", body=b"ID3" + b"a" * 2000)
+    network.responses = [audio, http_response("403 Forbidden")] * (media.DOWNLOAD_ATTEMPTS + 1)
+
+    with pytest.raises(DownloadError, match="403"):
+        download_audio_from_url("http://midia.exemplo/aula.mp3", tmp_path)
+
+    assert len(network.responses) == 2
+
+
 @pytest.mark.parametrize("protocol", ["rtmp", "rtmp_ffmpeg", "websocket_frag"])
 def test_download_refuses_protocols_outside_the_guard(tmp_path: Path, protocol: str) -> None:
     with guarded_youtube_dl({"quiet": True}) as ydl, pytest.raises(UnsafeUrlError):
