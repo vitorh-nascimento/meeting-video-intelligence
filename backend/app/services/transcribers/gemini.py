@@ -18,6 +18,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.config import resolve_gemini_model
+from app.services.llm.gemini import candidate_text
 from app.services.media import AudioChunk, split_audio_into_chunks
 from app.services.parser import TranscriptParser
 from app.services.transcribers.base import BaseTranscriber, ProgressCallback
@@ -44,11 +46,11 @@ class GeminiTranscriber(BaseTranscriber):
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "",
         chunk_minutes: int = 20,
     ) -> None:
         self.api_key = api_key
-        self.model = model or "gemini-2.5-flash"
+        self.model = resolve_gemini_model(model)
         self.chunk_minutes = max(5, int(chunk_minutes or 20))
 
     def _auth_headers(self) -> Dict[str, str]:
@@ -162,7 +164,6 @@ class GeminiTranscriber(BaseTranscriber):
             payload = {
                 "contents": [{"parts": parts}],
                 "generationConfig": {
-                    "temperature": 0.1,
                     "maxOutputTokens": 65536,
                 },
             }
@@ -177,7 +178,7 @@ class GeminiTranscriber(BaseTranscriber):
                 candidates = res.get("candidates", [])
                 if not candidates:
                     raise RuntimeError("Gemini não retornou candidatos de transcrição.")
-                text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                text = candidate_text(candidates[0])
                 cleaned = re.sub(r"^```(?:srt)?\s*", "", text.strip(), flags=re.IGNORECASE)
                 cleaned = re.sub(r"\s*```$", "", cleaned.strip())
                 return cleaned

@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List
 
+from app.config import resolve_gemini_model
 from app.schemas import ChatAnswerResponse
 from app.services.llm.base import (
     BaseLLMProvider,
@@ -14,16 +15,22 @@ from app.services.llm.base import (
 )
 
 
+def candidate_text(candidate: Dict[str, Any]) -> str:
+    """Junta o texto da resposta, sem as partes de raciocínio do modelo."""
+    parts = (candidate.get("content") or {}).get("parts") or []
+    return "".join(str(part.get("text") or "") for part in parts if not part.get("thought"))
+
+
 class GeminiLLMProvider(BaseLLMProvider):
     provider_name = "gemini"
-    # Gemini 2.5 tem janela de ~1M tokens; o limite aqui é guiado pela qualidade da extração
+    # O Gemini Flash tem janela de ~1M tokens; o limite aqui é guiado pela qualidade da extração
     # e pelo teto de saída (maxOutputTokens), não pela entrada.
     single_pass_max_chars = 400_000
     map_chunk_chars = 150_000
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash") -> None:
+    def __init__(self, api_key: str, model: str = "") -> None:
         self.api_key = api_key
-        self.model = model or "gemini-2.5-flash"
+        self.model = resolve_gemini_model(model)
 
     def _generate_json(self, prompt: str) -> str:
         if not self.api_key:
@@ -35,7 +42,6 @@ class GeminiLLMProvider(BaseLLMProvider):
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
-                "temperature": 0.2,
                 "responseMimeType": "application/json",
                 "maxOutputTokens": 16384,
             },
@@ -52,7 +58,7 @@ class GeminiLLMProvider(BaseLLMProvider):
                 candidates = data.get("candidates", [])
                 if not candidates:
                     raise RuntimeError("Resposta vazia do Google Gemini.")
-                return str(candidates[0].get("content", {}).get("parts", [{}])[0].get("text", ""))
+                return candidate_text(candidates[0])
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             raise RuntimeError(f"Erro HTTP {exc.code} na Gemini API: {detail}") from exc

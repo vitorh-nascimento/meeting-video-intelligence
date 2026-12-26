@@ -22,7 +22,7 @@ def get_llm_provider(settings: Dict[str, Any], allow_heuristic_fallback: bool = 
         if api_key:
             return GeminiLLMProvider(
                 api_key=api_key,
-                model=str(settings.get("gemini_llm_model", "gemini-2.5-flash")).strip(),
+                model=str(settings.get("gemini_llm_model", "")).strip(),
             )
 
     elif provider == "openai":

@@ -19,7 +19,7 @@ def get_transcriber(settings: Dict[str, Any]) -> BaseTranscriber:
         )
     return GeminiTranscriber(
         api_key=str(settings.get("gemini_api_key", "")).strip(),
-        model=str(settings.get("gemini_transcription_model", "gemini-2.5-flash")).strip(),
+        model=str(settings.get("gemini_transcription_model", "")).strip(),
         chunk_minutes=int(settings.get("audio_chunk_minutes", 20) or 20),
     )
 

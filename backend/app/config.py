@@ -111,6 +111,15 @@ def get_exports_dir() -> Path:
 DEFAULT_APP_HOST = "127.0.0.1"
 DEFAULT_APP_PORT = 8185
 DEFAULT_MAX_UPLOAD_MB = 2048
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+# Desligado pelo Google em 01/12/2026: chaves novas recebem 404.
+RETIRED_GEMINI_MODELS = {"gemini-2.5-flash"}
+
+
+def resolve_gemini_model(model: str) -> str:
+    """Troca um modelo vazio ou desligado, ainda salvo no .env ou no banco, pelo padrão atual."""
+    name = (model or "").strip().removeprefix("models/")
+    return DEFAULT_GEMINI_MODEL if not name or name in RETIRED_GEMINI_MODELS else name
 
 
 def get_app_host() -> str:
@@ -147,14 +156,14 @@ def get_env_defaults() -> Dict[str, Any]:
     """Retorna os valores padrão lidos do ambiente (.env)."""
     return {
         "transcriber_provider": os.environ.get("TRANSCRIBER_PROVIDER", "gemini"),
-        "gemini_transcription_model": os.environ.get("GEMINI_TRANSCRIPTION_MODEL", "gemini-2.5-flash"),
+        "gemini_transcription_model": os.environ.get("GEMINI_TRANSCRIPTION_MODEL", DEFAULT_GEMINI_MODEL),
         "audio_chunk_minutes": int(os.environ.get("AUDIO_CHUNK_MINUTES", "20")),
         "whisper_model_size": os.environ.get("WHISPER_MODEL_SIZE", "small"),
         "whisper_device": os.environ.get("WHISPER_DEVICE", "auto"),
         "whisper_compute_type": os.environ.get("WHISPER_COMPUTE_TYPE", "int8"),
         "llm_provider": os.environ.get("LLM_PROVIDER", "gemini"),
         "gemini_api_key": os.environ.get("GEMINI_API_KEY", ""),
-        "gemini_llm_model": os.environ.get("GEMINI_LLM_MODEL", "gemini-2.5-flash"),
+        "gemini_llm_model": os.environ.get("GEMINI_LLM_MODEL", DEFAULT_GEMINI_MODEL),
         "openai_api_key": os.environ.get("OPENAI_API_KEY", ""),
         "openai_model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
         "openai_base_url": os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
