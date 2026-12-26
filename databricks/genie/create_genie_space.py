@@ -33,7 +33,7 @@ def new_hex_id(seed_idx: int, prefix: str) -> str:
 
 
 def run_cli(args: List[str]) -> str:
-    res = subprocess.run(["databricks", *args], capture_output=True, text=True)
+    res = subprocess.run(["databricks", *args], capture_output=True, encoding="utf-8")
     if res.returncode != 0:
         raise RuntimeError(f"CLI falhou ({' '.join(args)}): {res.stderr or res.stdout}")
     return res.stdout
