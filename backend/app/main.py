@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.config import PROJECT_ROOT, get_app_host, get_app_port, get_cors_origins
+from app.request_guard import BodySizeLimitMiddleware, OriginCheckMiddleware
 from app.routers import documents, ingest, settings
 
 app = FastAPI(
@@ -26,6 +27,9 @@ app = FastAPI(
     ),
 )
 
+# O último adicionado é o primeiro a executar: CORS, depois origem, depois tamanho.
+app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(OriginCheckMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_cors_origins(),

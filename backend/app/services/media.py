@@ -16,8 +16,11 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
+from app.config import get_max_upload_bytes
 from app.services.parser import TranscriptParser, format_timestamp_srt
+from app.services.url_guard import ensure_public_url, guarded_youtube_dl
 
 TRANSCRIPT_EXTENSIONS = {".srt", ".vtt", ".txt", ".json"}
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi"}
@@ -38,8 +41,11 @@ def extract_youtube_video_id(url_or_id: str) -> Optional[str]:
     if re.match(r"^[a-zA-Z0-9_-]{11}$", s) and "/" not in s and "." not in s:
         return s
 
-    lower = s.lower()
-    if "youtube.com" not in lower and "youtu.be" not in lower:
+    try:
+        host = (urlsplit(s if "://" in s else f"https://{s}").hostname or "").lower()
+    except ValueError:
+        return None
+    if not re.search(r"(?:^|\.)(?:youtube\.com|youtu\.be)$", host):
         return None
 
     patterns = [
@@ -55,6 +61,12 @@ def extract_youtube_video_id(url_or_id: str) -> Optional[str]:
         if m:
             return m.group(1)
     return None
+
+
+def canonical_video_url(url: str) -> str:
+    """Monta a URL do vídeo a partir do ID quando é YouTube; as demais seguem como vieram."""
+    video_id = extract_youtube_video_id(url)
+    return f"https://www.youtube.com/watch?v={video_id}" if video_id else url
 
 
 def find_ffmpeg_executable() -> Optional[str]:
@@ -286,15 +298,22 @@ def download_audio_from_url(url: str, output_dir: Path) -> Tuple[Path, Dict[str,
     Retorna `(caminho_do_audio, metadados_extraidos)`.
     """
     try:
-        import yt_dlp
+        import yt_dlp  # noqa: F401
     except ImportError as exc:
         raise RuntimeError(
             "Pacote `yt-dlp` não instalado. Instale com `pip install yt-dlp` para baixar áudio de URLs."
         ) from exc
 
+    url = ensure_public_url(canonical_video_url(url))
     output_dir.mkdir(parents=True, exist_ok=True)
     video_id = extract_youtube_video_id(url) or "remote_media"
     target_pattern = str(output_dir / f"audio_{video_id}.%(ext)s")
+
+    max_bytes = get_max_upload_bytes()
+
+    def abort_when_too_large(status: Dict[str, Any]) -> None:
+        if max(status.get("downloaded_bytes") or 0, status.get("total_bytes") or 0) > max_bytes:
+            raise ValueError(f"O áudio da URL excede o limite de {max_bytes // (1024 * 1024)} MB (MAX_UPLOAD_MB).")
 
     ydl_opts = {
         "format": "bestaudio[ext=m4a]/bestaudio/best",
@@ -302,9 +321,10 @@ def download_audio_from_url(url: str, output_dir: Path) -> Tuple[Path, Dict[str,
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
+        "progress_hooks": [abort_when_too_large],
     }
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+    with guarded_youtube_dl(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
         filename = ydl.prepare_filename(info)
         audio_path = Path(filename)
@@ -320,9 +340,8 @@ def download_audio_from_url(url: str, output_dir: Path) -> Tuple[Path, Dict[str,
 def fetch_url_title(url: str) -> Optional[str]:
     """Tenta obter rapidamente o título do vídeo via yt-dlp sem baixar mídia."""
     try:
-        import yt_dlp
-
-        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True}) as ydl:
+        url = ensure_public_url(canonical_video_url(url))
+        with guarded_youtube_dl({"quiet": True, "no_warnings": True, "skip_download": True}) as ydl:
             info = ydl.extract_info(url, download=False)
             return info.get("title") if isinstance(info, dict) else None
     except Exception:

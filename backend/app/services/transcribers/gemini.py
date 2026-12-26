@@ -51,6 +51,10 @@ class GeminiTranscriber(BaseTranscriber):
         self.model = model or "gemini-2.5-flash"
         self.chunk_minutes = max(5, int(chunk_minutes or 20))
 
+    def _auth_headers(self) -> Dict[str, str]:
+        """A chave vai no cabeçalho: URLs costumam aparecer em logs e mensagens de erro."""
+        return {"x-goog-api-key": self.api_key}
+
     def _build_prompt(self, glossary: Optional[List[str]], language: Optional[str]) -> str:
         glossary_block = ""
         if glossary:
@@ -77,7 +81,7 @@ class GeminiTranscriber(BaseTranscriber):
 
     def _upload_to_files_api(self, media_path: Path, mime_type: str) -> Tuple[str, str]:
         file_size = media_path.stat().st_size
-        init_url = f"https://generativelanguage.googleapis.com/upload/v1beta/files?key={self.api_key}"
+        init_url = "https://generativelanguage.googleapis.com/upload/v1beta/files"
 
         init_headers = {
             "X-Goog-Upload-Protocol": "resumable",
@@ -85,6 +89,7 @@ class GeminiTranscriber(BaseTranscriber):
             "X-Goog-Upload-Header-Content-Length": str(file_size),
             "X-Goog-Upload-Header-Content-Type": mime_type,
             "Content-Type": "application/json",
+            **self._auth_headers(),
         }
         init_body = json.dumps({"file": {"display_name": media_path.stem}}).encode("utf-8")
         req_init = urllib.request.Request(init_url, data=init_body, headers=init_headers, method="POST")
@@ -110,8 +115,9 @@ class GeminiTranscriber(BaseTranscriber):
 
         # Aguarda estado ACTIVE
         for _ in range(60):
-            get_url = f"https://generativelanguage.googleapis.com/v1beta/{file_name}?key={self.api_key}"
-            with urllib.request.urlopen(urllib.request.Request(get_url), timeout=30) as resp_get:
+            get_url = f"https://generativelanguage.googleapis.com/v1beta/{file_name}"
+            req_get = urllib.request.Request(get_url, headers=self._auth_headers())
+            with urllib.request.urlopen(req_get, timeout=30) as resp_get:
                 info = json.loads(resp_get.read().decode("utf-8"))
                 state = info.get("state", "ACTIVE")
                 if state == "ACTIVE":
@@ -123,8 +129,8 @@ class GeminiTranscriber(BaseTranscriber):
 
     def _delete_remote_file(self, file_name: str) -> None:
         try:
-            del_url = f"https://generativelanguage.googleapis.com/v1beta/{file_name}?key={self.api_key}"
-            req = urllib.request.Request(del_url, method="DELETE")
+            del_url = f"https://generativelanguage.googleapis.com/v1beta/{file_name}"
+            req = urllib.request.Request(del_url, headers=self._auth_headers(), method="DELETE")
             urllib.request.urlopen(req, timeout=15).close()
         except Exception:
             pass
@@ -151,7 +157,7 @@ class GeminiTranscriber(BaseTranscriber):
 
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{self.model}:generateContent?key={self.api_key}"
+                f"{self.model}:generateContent"
             )
             payload = {
                 "contents": [{"parts": parts}],
@@ -163,7 +169,7 @@ class GeminiTranscriber(BaseTranscriber):
             req = urllib.request.Request(
                 url,
                 data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", **self._auth_headers()},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=600) as resp:
