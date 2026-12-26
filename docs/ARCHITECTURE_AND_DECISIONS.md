@@ -195,4 +195,4 @@ flowchart TB
 | **Q&A em Vídeos Muito Longos** | Recorte até 450 segmentos / 120k chars no prompt | Indexação híbrida (FTS5 no SQLite / Vector Search no Databricks) para recuperação por relevância (RAG) |
 | **Fronteira de Chunks de Áudio** | Cortes fixos de 20 min via `ffmpeg` | Sobreposição (overlap) de 5–10s entre blocos com deduplicação de frases na costura |
 | **Diarização Offline** | `faster-whisper` transcreve sem separar locutores automaticamente | Integrar `pyannote.audio` opcional para identificação de speakers offline |
-| **Qualidade & Entrega Contínua** | Suíte `pytest` local (11 testes) + `tsc -b` | Adicionar workflow GitHub Actions rodando `pytest` + build TypeScript a cada PR/push |
+| **Qualidade & Entrega Contínua** | GitHub Actions (`.github/workflows/ci.yml`) com `pytest`, build do frontend e auditoria de dependências a cada PR e push na `main` | Incluir o build do portal, que hoje gera tipos e pode exigir acesso a um workspace |

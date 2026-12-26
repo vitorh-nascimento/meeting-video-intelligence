@@ -222,6 +222,8 @@ Consulte o guia passo a passo em [`databricks/README_DEPLOY.md`](databricks/READ
 .venv\Scripts\python.exe -m pytest -v
 ```
 
+O GitHub Actions (`.github/workflows/ci.yml`) roda a suíte, o build do frontend e a auditoria de dependências em cada pull request e push na `main`.
+
 A suíte cobre:
 - Parsing e normalização de `.srt`, `.vtt` (Teams/Zoom), `.json` (Whisper) e merge de chunks com offset (`tests/test_parser.py`);
 - Detecção de URLs YouTube, fallback automático quando não há legendas e fluxo de vídeo local (`tests/test_ingestion_fallback.py`);
