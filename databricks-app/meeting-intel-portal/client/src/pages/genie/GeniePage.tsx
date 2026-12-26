@@ -70,10 +70,12 @@ export function GeniePage() {
         <Info className="h-4 w-4" />
         <AlertTitle>Transparência e Governança de IA</AlertTitle>
         <AlertDescription>
-          As perguntas executam via Databricks Genie sob suas permissões de acesso no Unity Catalog
-          (escopo <code>genie</code>). Respostas geradas por IA podem conter
-          imprecisões — clique em <strong>SQL gerado</strong> dentro de cada resposta do chat para
-          inspecionar a consulta exata antes de tomar decisões.
+          <p>
+            As perguntas executam via Databricks Genie sob suas permissões de acesso no Unity Catalog
+            (escopo <code>genie</code>). Respostas geradas por IA podem conter
+            imprecisões — clique em <strong>SQL Query</strong> dentro de cada resposta do chat para
+            inspecionar a consulta exata antes de tomar decisões.
+          </p>
         </AlertDescription>
       </Alert>
 

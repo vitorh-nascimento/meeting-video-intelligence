@@ -76,7 +76,7 @@ def run_sql(profile: str, warehouse: str, sql: str) -> List[Dict[str, Any]]:
         "json",
         sql,
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, encoding="utf-8")
     if res.returncode != 0:
         raise RuntimeError(f"Erro SQL (rc={res.returncode}): {res.stderr or res.stdout}")
     out = res.stdout.strip()
