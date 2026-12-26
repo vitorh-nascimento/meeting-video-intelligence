@@ -25,8 +25,8 @@ resources:
       lifecycle:
         started: true
       user_api_scopes:
-        - dashboards.genie
-        - files.files
+        - genie
+        - files
 
       # The resources which this app has access to.
       resources:

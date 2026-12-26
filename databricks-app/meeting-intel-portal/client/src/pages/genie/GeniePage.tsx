@@ -60,7 +60,7 @@ export function GeniePage() {
           </Badge>
           <Badge variant="outline" className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5" />
-            OBO (escopo dashboards.genie)
+            OBO (escopo genie)
           </Badge>
         </div>
       </div>
@@ -71,7 +71,7 @@ export function GeniePage() {
         <AlertTitle>Transparência e Governança de IA</AlertTitle>
         <AlertDescription>
           As perguntas executam via Databricks Genie sob suas permissões de acesso no Unity Catalog
-          (escopo <code>dashboards.genie</code>). Respostas geradas por IA podem conter
+          (escopo <code>genie</code>). Respostas geradas por IA podem conter
           imprecisões — clique em <strong>SQL gerado</strong> dentro de cada resposta do chat para
           inspecionar a consulta exata antes de tomar decisões.
         </AlertDescription>
