@@ -25,7 +25,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "Unlicensed",
+  "license": "MIT",
   "description": "Portal corporativo Meeting & Video Intelligence com Tutorial, Tabelas Gold, Upload UC Volume e Genie Space",
   "dependencies": {
     "@databricks/appkit": "0.117.1",

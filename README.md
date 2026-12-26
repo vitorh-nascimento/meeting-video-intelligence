@@ -237,3 +237,7 @@ Para testar o Gemini com uma chave real, use o comando abaixo. Ele cria um áudi
 ```powershell
 .venv\Scripts\python.exe scripts\testar_gemini.py
 ```
+
+## Licença
+
+Código sob a [licença MIT](LICENSE). O portal em `databricks-app/` partiu do modelo do [AppKit](https://github.com/databricks/appkit), da Databricks, que usa a licença Apache 2.0.
