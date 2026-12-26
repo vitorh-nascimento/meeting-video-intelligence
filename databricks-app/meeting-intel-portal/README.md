@@ -111,7 +111,7 @@ $env:DATABRICKS_WAREHOUSE_ID = '<SQL_WAREHOUSE_ID>'
 databricks apps deploy --profile <SEU_PERFIL>
 ```
 
-O comando compila, publica, inicia o app e mostra o endereço. As duas variáveis servem para a compilação conferir as consultas no warehouse.
+O comando compila, publica, inicia o app e mostra o endereço. As duas variáveis servem para a compilação conferir as consultas no warehouse. Se a primeira publicação falhar com `TABLE_OR_VIEW_NOT_FOUND`, siga para o passo 5 e depois repita este.
 
 ### 5. Dar acesso às tabelas
 
@@ -128,7 +128,7 @@ GRANT USE CATALOG ON CATALOG `<CATALOG>` TO `<SERVICE_PRINCIPAL_CLIENT_ID>`;
 GRANT USE SCHEMA, SELECT ON SCHEMA `<CATALOG>`.`<SCHEMA>` TO `<SERVICE_PRINCIPAL_CLIENT_ID>`;
 ```
 
-Se a primeira publicação falhou com `TABLE_OR_VIEW_NOT_FOUND`, o app ainda não enxergava as tabelas: repita o passo 4 depois disso.
+Se a publicação tinha falhado, repita o passo 4 agora.
 
 O Genie usa a identidade de quem abriu a página. Essa pessoa precisa de acesso ao Genie Space, ao warehouse e às tabelas.
 

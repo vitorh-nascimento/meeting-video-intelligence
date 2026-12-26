@@ -50,6 +50,6 @@ targets:
   # ou da variavel de ambiente DATABRICKS_HOST.
   # Os valores das variaveis acima vem de BUNDLE_VAR_<nome> ou de
   # .databricks/bundle/default/variable-overrides.json (ignorado pelo git).
-  # Veja a secao "Configuracao do deploy" no README.
+  # Veja a secao "Publicar num workspace de teste" no README.
   default:
     default: true
